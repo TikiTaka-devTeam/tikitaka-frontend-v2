@@ -247,11 +247,11 @@ export default function LectureViewerPage({
     });
 
   const viewerRole = String(role || "").toUpperCase();
-  const [hasQuestionManagePermission, setHasQuestionManagePermission] = useState(viewerRole === "PROFESSOR");
+  const [assistantPermissions, setAssistantPermissions] = useState(null);
   const [permissionContext, setPermissionContext] = useState({ spaceId, viewerRole });
   if (permissionContext.spaceId !== spaceId || permissionContext.viewerRole !== viewerRole) {
     setPermissionContext({ spaceId, viewerRole });
-    setHasQuestionManagePermission(viewerRole === "PROFESSOR");
+    setAssistantPermissions(null);
   }
   useEffect(() => {
     if (viewerRole !== "ASSISTANT") return undefined;
@@ -265,17 +265,22 @@ export default function LectureViewerPage({
         if (String(member?.role ?? "").toUpperCase() !== "ASSISTANT" || !memberId) return;
         const permissionData = await getSpaceMemberPermissions(spaceId, memberId, { signal: controller.signal });
         if (!controller.signal.aborted) {
-          setHasQuestionManagePermission(Array.isArray(permissionData?.permissions) && permissionData.permissions.includes("QUESTION_MANAGE"));
+          setAssistantPermissions(Array.isArray(permissionData?.permissions) ? permissionData.permissions : []);
         }
       } catch (error) {
-        if (error?.code !== "ERR_CANCELED") setHasQuestionManagePermission(false);
+        if (error?.code !== "ERR_CANCELED") setAssistantPermissions([]);
       }
     }
     loadQuestionPermission();
     return () => controller.abort();
   }, [spaceId, viewerRole]);
-  const questionRole = viewerRole === "PROFESSOR" || hasQuestionManagePermission ? "PROFESSOR" : role;
-  const editableLayer = ["PROFESSOR", "ASSISTANT"].includes(viewerRole)
+  const hasQuestionManagePermission = viewerRole === "PROFESSOR"
+    || (assistantPermissions ?? []).includes("QUESTION_MANAGE");
+  const hasLectureMaterialManagePermission = viewerRole === "PROFESSOR"
+    || (assistantPermissions ?? []).includes("LECTURE_MATERIAL_MANAGE");
+  const questionRole = hasQuestionManagePermission ? "PROFESSOR" : role;
+  // 공유 필기는 교수와 강의자료 관리 권한이 있는 조교만 수정할 수 있다. 그 외는 개인 필기.
+  const editableLayer = hasLectureMaterialManagePermission
     ? "SHARED"
     : "PRIVATE";
   const canIncludePrivateNotes = editableLayer === "PRIVATE";
